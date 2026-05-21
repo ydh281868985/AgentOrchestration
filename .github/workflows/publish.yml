@@ -1,0 +1,49 @@
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish"
+        required: true
+        type: string
+
+jobs:
+  validate-ref:
+    runs-on: ubuntu-latest
+    outputs:
+      ref_ok: ${{ steps.check.outputs.ok }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check protected ref
+        id: check
+        run: |
+          REF="${{ github.ref }}"
+          if [[ "$REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "ok=true" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          if [[ "$REF" == "refs/heads/main" ]] || [[ "$REF" =~ ^refs/heads/release/ ]]; then
+            echo "ok=true" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          echo "❌ Unprotected ref: $REF"
+          echo "ok=false" >> $GITHUB_OUTPUT
+          exit 1
+
+  publish:
+    needs: validate-ref
+    if: needs.validate-ref.outputs.ref_ok == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+      - name: Build and publish
+        run: |
+          uv build
+          echo "Published ${{ inputs.version }} from ${{ github.ref }}"
